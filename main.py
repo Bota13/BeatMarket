@@ -1,12 +1,61 @@
+import re
 
+from typing import Literal
+from pydantic import BaseModel, Field
+from psycopg2.errors import UniqueViolation
+
+from database import get_beats, register_user
 from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
 from app import app
-from database import get_beats
 
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=30)
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal["artist", "producer"]
+
+
+@app.post("/api/register", status_code=201)
+def register(data: RegisterRequest):
+    if not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+",
+        data.email
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Некорректный email"
+        )
+
+    try:
+        user = register_user(
+            data.username.strip(),
+            data.email.strip().lower(),
+            data.password,
+            data.role
+        )
+
+        return {
+            "message": "Регистрация успешна",
+            "user": user
+        }
+
+    except UniqueViolation:
+        raise HTTPException(
+            status_code=409,
+            detail="Такой username или email уже существует"
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Ошибка регистрации"
+        )
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
@@ -95,37 +144,20 @@ def health():
 @app.get("/api/beats")
 def beats():
     try:
-        return get_beats()
+        result = get_beats()
+        print("CATALOG RESULT:", result)
+        return result
 
-    except Exception:
+    except Exception as error:
+        print("CATALOG ERROR:", repr(error))
         raise HTTPException(
             status_code=500,
-            detail="Не удалось загрузить каталог битов"
+            detail=str(error)
         )
-
 
 @app.get("/api/beats/{beat_id}")
 def beat_details(beat_id: int):
-    try:
-        beat = get_beat_by_id(beat_id)
-
-        if beat is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Бит не найден"
-            )
-
-        licenses = get_licenses_for_beat(beat_id)
-
-        beat["licenses"] = licenses
-
-        return beat
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Не удалось загрузить информацию о бите"
-        )
+    raise HTTPException(
+        status_code=501,
+        detail="Функция пока не реализована"
+    )
