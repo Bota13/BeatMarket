@@ -15,17 +15,4 @@ def home():
 
 @app.get("/api/beats")
 def beats():
-    try:
-        result = get_beats()
-        return [
-            {
-                "id": beat[0],
-                "title": beat[1],
-                "genre": beat[2],
-                "price": float(beat[3]),
-                "producer": beat[4]
-            }
-            for beat in result
-        ]
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    return get_beats()
