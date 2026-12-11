@@ -4,10 +4,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from psycopg2.errors import UniqueViolation
 
-from database import get_beats, register_user
+from database import register_user, login_user, create_session, get_current_user
 from pathlib import Path
+from database import get_beats
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Response, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from app import app
@@ -19,6 +20,10 @@ class RegisterRequest(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(min_length=8, max_length=128)
     role: Literal["artist", "producer"]
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 
 @app.post("/api/register", status_code=201)
@@ -161,3 +166,49 @@ def beat_details(beat_id: int):
         status_code=501,
         detail="Функция пока не реализована"
     )
+@app.post("/api/login")
+def login(data: LoginRequest, response: Response):
+    user = login_user(
+        data.email.strip().lower(),
+        data.password
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Неверный email или пароль"
+        )
+
+    token = create_session(user["id"])
+
+    response.set_cookie(
+        key="session_token",
+        value=token,
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=604800,
+        path="/"
+    )
+
+    return {
+        "message": "Вход выполнен успешно",
+        "user": user
+    }
+
+@app.get("/api/me")
+def get_me(request: Request):
+    token = request.cookies.get("session_token")
+
+    user = get_current_user(token)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Вы не авторизованы"
+        )
+
+    return {
+        "authenticated": True,
+        "user": user
+    }
