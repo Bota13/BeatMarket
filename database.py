@@ -1,203 +1,118 @@
+import logging
 import os
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
 import psycopg2
 from dotenv import load_dotenv
-import secrets
-import hashlib
-from datetime import datetime, timedelta
+from psycopg2.extras import RealDictCursor
+from psycopg2.pool import ThreadedConnectionPool
 
 load_dotenv()
+log = logging.getLogger("beatmarket.db")
+
+BASE_DIR = Path(__file__).resolve().parent
+MIGRATIONS_DIR = BASE_DIR / "migrations"
 
 
-def connect_db():
-    return psycopg2.connect(
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT"),
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
+def _dsn() -> dict:
+    return dict(
+        host=os.getenv("DB_HOST", "127.0.0.1"),
+        port=os.getenv("DB_PORT", "5433"),
+        dbname=os.getenv("DB_NAME", "beatmarket"),
+        user=os.getenv("DB_USER", "postgres"),
         password=os.getenv("DB_PASSWORD"),
-        client_encoding="UTF8"
+        client_encoding="UTF8",
     )
 
 
-def get_beats():
-    connection = connect_db()
+def connect_db():
+    """Одиночное соединение (скрипты, проверки)."""
+    return psycopg2.connect(**_dsn())
 
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _get_pool() -> ThreadedConnectionPool:
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadedConnectionPool(1, int(os.getenv("DB_POOL_MAX", "10")), **_dsn())
+        return _pool
+
+
+def close_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is not None:
+            _pool.closeall()
+            _pool = None
+
+
+@contextmanager
+def db():
+    """Транзакция: commit при успехе, rollback при ошибке. Строки — dict."""
+    pool = _get_pool()
+    conn = pool.getconn()
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT
-                    b.id,
-                    b.title,
-                    g.name AS genre,
-                    u.username AS producer,
-                    MIN(l.price) AS starting_price
-                FROM beats b
-                JOIN genres g ON b.genre_id = g.id
-                JOIN users u ON b.producer_id = u.id
-                LEFT JOIN licenses l ON l.beat_id = b.id
-                GROUP BY b.id, b.title, g.name, u.username
-                ORDER BY b.id DESC;
-            """)
-
-            rows = cursor.fetchall()
-
-            return [
-                {
-                    "id": row[0],
-                    "title": row[1],
-                    "genre": row[2],
-                    "producer": row[3],
-                    "starting_price": float(row[4]) if row[4] is not None else None
-                }
-                for row in rows
-            ]
-
-    finally:
-        connection.close()
-
-
-
-from pwdlib import PasswordHash
-
-password_hash = PasswordHash.recommended()
-
-
-def register_user(username, email, password, role):
-    connection = connect_db()
-
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO users (username, email, password, role)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id, username, email, role
-                """,
-                (
-                    username,
-                    email,
-                    password_hash.hash(password),
-                    role
-                )
-            )
-
-            user = cursor.fetchone()
-            connection.commit()
-
-            return {
-                "id": user[0],
-                "username": user[1],
-                "email": user[2],
-                "role": user[3]
-            }
-
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            yield cur
+        conn.commit()
     except Exception:
-        connection.rollback()
+        conn.rollback()
         raise
-
     finally:
-        connection.close()
+        pool.putconn(conn)
 
 
-def create_session(user_id):
-    token = secrets.token_urlsafe(32)
+def fetch_all(sql, params=()):
+    with db() as cur:
+        cur.execute(sql, params)
+        return cur.fetchall()
 
-    token_hash = hashlib.sha256(
-        token.encode()
-    ).hexdigest()
 
-    expires_at = datetime.now() + timedelta(days=7)
+def fetch_one(sql, params=()):
+    with db() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
 
-    connection = connect_db()
 
+def execute(sql, params=()):
+    with db() as cur:
+        cur.execute(sql, params)
+        return cur.rowcount
+
+
+def apply_migrations():
+    """Применяет migrations/*.sql, которые ещё не применялись."""
+    conn = connect_db()
     try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO sessions (user_id, token_hash, expires_at)
-                VALUES (%s, %s, %s)
-                """,
-                (user_id, token_hash, expires_at)
+        with conn.cursor() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                "filename VARCHAR(255) PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)"
             )
-
-            connection.commit()
-
-        return token
-
+            conn.commit()
+            cur.execute("SELECT filename FROM schema_migrations")
+            done = {r[0] for r in cur.fetchall()}
+            for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+                if path.name in done:
+                    continue
+                log.info("Применяю миграцию %s", path.name)
+                cur.execute(path.read_text(encoding="utf-8"))
+                cur.execute("INSERT INTO schema_migrations (filename) VALUES (%s)", (path.name,))
+                conn.commit()
     except Exception:
-        connection.rollback()
+        conn.rollback()
         raise
-
     finally:
-        connection.close()
+        conn.close()
 
 
-def login_user(email, password):
-    connection = connect_db()
-
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id, username, email, password, role
-                FROM users
-                WHERE email = %s
-                """,
-                (email,)
-            )
-
-            user = cursor.fetchone()
-
-            if user is None:
-                return None
-
-            if not password_hash.verify(password, user[3]):
-                return None
-
-            return {
-                "id": user[0],
-                "username": user[1],
-                "email": user[2],
-                "role": user[4]
-            }
-
-    finally:
-        connection.close()
-
-def get_current_user(token):
-    if not token:
-        return None
-
-    token_hash = hashlib.sha256(
-        token.encode()
-    ).hexdigest()
-
-    connection = connect_db()
-
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT u.id, u.username, u.email, u.role
-                FROM sessions s
-                JOIN users u ON s.user_id = u.id
-                WHERE s.token_hash = %s
-                AND s.expires_at > CURRENT_TIMESTAMP
-                """,
-                (token_hash,)
-            )
-
-            user = cursor.fetchone()
-
-            if user is None:
-                return None
-
-            return {
-                "id": user[0],
-                "username": user[1],
-                "email": user[2],
-                "role": user[3]
-            }
-
-    finally:
-        connection.close()
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    apply_migrations()
+    print("Миграции применены.")
