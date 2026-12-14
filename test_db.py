@@ -1,21 +1,12 @@
-from database import connect_db, get_beats
-
+from database import connect_db, fetch_all
 
 try:
-    connection = connect_db()
-    print("PostgreSQL подключен!")
-
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT current_database(), current_user, current_port()")
-        print("Подключение:", cursor.fetchone())
-
-    connection.close()
-
-    beats = get_beats()
+    with connect_db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT current_database(), current_user, current_setting('server_version'), inet_server_port()")
+        print("PostgreSQL подключен:", cur.fetchone())
+    beats = fetch_all("SELECT id, title FROM beats ORDER BY id")
     print("Количество битов:", len(beats))
-
-    for beat in beats:
-        print(beat)
-
+    for b in beats:
+        print(" ", b["id"], b["title"])
 except Exception as error:
-    print("Ошибка:", error)
+    print("Ошибка подключения:", error)
