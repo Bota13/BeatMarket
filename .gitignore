@@ -1,6 +1,13 @@
 .venv/
+venv/
 __pycache__/
 *.pyc
 .env
 *.log
 *.backup
+*.zip
+storage/previews/*
+storage/full/*
+!storage/previews/.gitkeep
+!storage/full/.gitkeep
+.pytest_cache/
