@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Producer Dashboard — BeatMarket</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="producer">
+    <header id="site-header"></header>
+    <main><div class="container">
+        <div class="page-head"><div><h1>Producer <span>Dashboard</span></h1><p>Ваши публикации, продажи и доход.</p></div><a class="btn btn-primary" href="/producer/upload">＋ Загрузить бит</a></div>
+        <div class="stats" id="prod-stats"></div>
+        <div class="table-wrap"><table><thead><tr><th>Бит</th><th>Лицензии</th><th title="превью / MP3 / WAV">Файлы</th><th>Продаж</th><th>Доход</th><th></th></tr></thead><tbody id="prod-beats"><tr><td colspan="6" class="muted" style="text-align:center;padding:40px">Загрузка…</td></tr></tbody></table></div>
+    </div></main>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
+</body>
+</html>

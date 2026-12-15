@@ -3,26 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BeatMarket — Find Your Sound</title>
+    <title>Find Your Sound — BeatMarket</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-    <header class="header">
-        <a class="logo" href="/">BEAT<span>MARKET</span></a>
-        <nav class="nav">
-            <a href="#catalog">Каталог</a>
-            <a href="#about">О платформе</a>
-        </nav>
-        <a class="header-button" href="#catalog">Найти бит</a>
-    </header>
-
+<body data-page="home">
+    <header id="site-header"></header>
     <main>
         <section class="hero">
             <div class="hero-content">
-                <div class="eyebrow"><span></span> MARKETPLACE FOR ARTISTS</div>
-                <h1>ТВОЙ ЗВУК.</h1>
+                <div class="eyebrow"><span></span> MARKETPLACE FOR ARTISTS AND CREATORS</div>
+                <h1>YOUR SOUND</h1>
                 <p>Находи уникальные биты, открывай новых продюсеров и создавай музыку без ограничений.</p>
-                <a class="primary-button" href="#catalog">Исследовать каталог <span>↗</span></a>
+                <div class="hero-actions"><a class="primary-button" href="/catalog">Исследовать каталог <span>↗</span></a><a class="btn" href="/register">Стать продюсером</a></div>
             </div>
             <div class="hero-art">
                 <div class="orb orb-one"></div>
@@ -42,10 +34,19 @@
                     <div class="eyebrow">CURATED SOUNDS</div>
                     <h2>Свежие биты<span>.</span></h2>
                 </div>
-                <p>Выбирай инструментал, который<br>станет началом твоего трека.</p>
+                <p>Выбирай инструментал, который<br>станет началом твоего трека.<br><a href="/catalog" style="color:var(--blue);font-weight:600">Весь каталог →</a></p>
             </div>
             <div class="beat-grid" id="beat-list">
                 <div class="loading">Загружаем каталог...</div>
+            </div>
+        </section>
+
+        <section class="section" id="how">
+            <div class="eyebrow">HOW IT WORKS</div>
+            <div class="steps">
+                <div class="step"><b>01</b><h3>Слушай</h3><p>Ищи по названию и жанру, слушай превью прямо в каталоге.</p></div>
+                <div class="step"><b>02</b><h3>Выбирай лицензию</h3><p>Basic, Premium или Exclusive — цены и права задаёт продюсер.</p></div>
+                <div class="step"><b>03</b><h3>Скачивай</h3><p>После оплаты полные MP3/WAV доступны в личном кабинете.</p></div>
             </div>
         </section>
 
@@ -55,62 +56,8 @@
             <p>BeatMarket объединяет артистов и продюсеров в одном пространстве. Найди свой звук и работай над музыкой.</p>
         </section>
     </main>
-
-    <footer class="footer">
-        <a class="logo" href="/">BEAT<span>MARKET</span></a>
-        <p>© 2026 BeatMarket. Made for music.</p>
-    </footer>
-
-    <script>
-        const beatList = document.getElementById("beat-list");
-
-        async function loadBeats() {
-            try {
-                const response = await fetch("/api/beats");
-
-                if (!response.ok) {
-                    throw new Error("Не удалось загрузить каталог");
-                }
-
-                const beats = await response.json();
-
-                if (beats.length === 0) {
-                    beatList.innerHTML = '<div class="empty">Пока нет опубликованных битов.</div>';
-                    return;
-                }
-
-                beatList.innerHTML = beats.map((beat, index) => `
-                    <article class="beat-card">
-                        <div class="cover cover-${index % 4}">
-                            <span class="cover-number">BM / ${String(beat.id).padStart(3, "0")}</span>
-                            <span class="play-mark">▶</span>
-                            <span class="cover-label">BEATMARKET</span>
-                        </div>
-                        <div class="beat-info">
-                            <div>
-                                <h3>${escapeHTML(beat.title)}</h3>
-                                <p>${escapeHTML(beat.producer || "Unknown producer")} · ${escapeHTML(beat.genre || "No genre")}</p>
-                            </div>
-                            <strong>$${Number(beat.price).toFixed(2)}</strong>
-                        </div>
-                    </article>
-                `).join("");
-            } catch (error) {
-                beatList.innerHTML = `<div class="empty">${escapeHTML(error.message)}. Проверь сервер и базу данных.</div>`;
-            }
-        }
-
-        function escapeHTML(value) {
-            return String(value).replace(/[&<>"']/g, character => ({
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#039;"
-            })[character]);
-        }
-
-        loadBeats();
-    </script>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
 </body>
 </html>

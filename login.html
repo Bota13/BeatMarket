@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — BeatMarket</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="login">
+    <header id="site-header"></header>
+    <main><div class="container narrow">
+        <div class="page-head"><div><h1>С возвращением<span>.</span></h1><p>Войдите, чтобы покупать и продавать биты.</p></div></div>
+        <form class="panel auth-card fade-in" id="login-form" style="margin-top:0">
+            <div class="field"><label for="email">Email или username</label><input type="text" id="email" name="email" autocomplete="username" required maxlength="100"></div>
+            <div class="field"><label for="password">Пароль</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="128"></div>
+            <div class="form-error" id="form-error" role="alert"></div>
+            <button class="btn btn-primary btn-block" type="submit">Войти</button>
+            <p class="switch">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+        </form>
+    </div></main>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
+</body>
+</html>

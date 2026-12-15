@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сообщения — BeatMarket</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="messages">
+    <header id="site-header"></header>
+    <main><div class="container">
+        <div class="page-head"><div><h1>Сооб<span>щения</span></h1></div></div>
+        <div class="messenger">
+            <div class="conv-list">
+                <form class="conv-new" id="new-conv"><input type="text" name="username" placeholder="Username собеседника" maxlength="50" aria-label="Username"><button class="btn btn-primary btn-sm" type="submit">＋</button></form>
+                <div class="conv-items" id="conv-items"></div>
+            </div>
+            <div class="thread">
+                <div class="thread-head" id="thread-head">Выберите диалог</div>
+                <div class="thread-msgs" id="thread-msgs"><div class="thread-empty">Выберите диалог слева или начните новый по username.</div></div>
+                <form class="thread-form hidden" id="thread-form"><input type="text" id="msg-input" placeholder="Сообщение…" maxlength="2000" autocomplete="off" aria-label="Сообщение"><button class="btn btn-primary" type="submit">Отправить</button></form>
+            </div>
+        </div>
+    </div></main>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
+</body>
+</html>

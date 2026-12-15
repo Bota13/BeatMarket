@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Загрузка бита — BeatMarket</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="upload">
+    <header id="site-header"></header>
+    <main><div class="container" style="width:min(760px,90%)">
+        <div class="page-head"><div><h1>Загрузить <span>бит</span></h1><p>Превью слушают все, полные файлы получают только покупатели.</p></div></div>
+        <form class="panel fade-in" id="upload-form">
+            <div class="field"><label for="title">Название</label><input type="text" id="title" name="title" required maxlength="100"></div>
+            <div class="row"><div class="field"><label for="genre_id">Жанр</label><select id="genre_id" name="genre_id" required></select></div>
+            <div class="field"><label for="bpm">BPM</label><input type="number" id="bpm" name="bpm" min="30" max="400"></div></div>
+            <div class="field"><label for="description">Описание</label><textarea id="description" name="description" maxlength="2000"></textarea></div>
+            <h2 style="margin-top:8px">Цены лицензий</h2>
+            <div class="row">
+                <div class="field"><label for="price_basic">Basic · MP3</label><input type="number" id="price_basic" name="price_basic" step="0.01" min="0.01" required></div>
+                <div class="field"><label for="price_premium">Premium · MP3 + WAV</label><input type="number" id="price_premium" name="price_premium" step="0.01" min="0.01" required></div>
+                <div class="field"><label for="price_exclusive">Exclusive · все права</label><input type="number" id="price_exclusive" name="price_exclusive" step="0.01" min="0.01" required></div></div>
+            <p class="hint" style="margin:-6px 0 22px">Цены должны возрастать: Basic ≤ Premium ≤ Exclusive.</p>
+            <h2>Аудиофайлы</h2>
+            <div class="field"><label for="preview">Превью (.mp3, публичное)</label><input type="file" id="preview" name="preview" accept=".mp3,audio/mpeg" required><span class="hint">до 15 МБ. Рекомендуем 30–60 секунд с тегом продюсера.</span></div>
+            <div class="field"><label for="mp3">Полная версия MP3 (защищённая)</label><input type="file" id="mp3" name="mp3" accept=".mp3,audio/mpeg" required><span class="hint">до 100 МБ</span></div>
+            <div class="field"><label for="wav">Полная версия WAV (Premium / Exclusive)</label><input type="file" id="wav" name="wav" accept=".wav,audio/wav" required><span class="hint">до 100 МБ</span></div>
+            <div class="form-error" id="form-error" role="alert"></div>
+            <button class="btn btn-primary btn-block" type="submit">Опубликовать бит</button>
+            <div class="progress"><i></i></div>
+        </form>
+    </div></main>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Каталог — BeatMarket</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="catalog">
+    <header id="site-header"></header>
+    <main><div class="container">
+        <div class="page-head"><div><h1>Каталог <span>битов</span></h1><p>Слушай превью, фильтруй по жанрам и выбирай лицензию.</p></div></div>
+        <div class="toolbar">
+            <input type="search" id="q" placeholder="Поиск по названию…" maxlength="100" aria-label="Поиск">
+            <select id="sort" aria-label="Сортировка">
+                <option value="new">Сначала новые</option>
+                <option value="price_asc">Цена: по возрастанию</option>
+                <option value="price_desc">Цена: по убыванию</option>
+            </select>
+            <span></span>
+        </div>
+        <div class="chips" id="genre-chips"></div>
+        <div class="beat-grid four" id="beat-list"></div>
+    </div></main>
+    <footer id="site-footer"></footer>
+    <script src="/static/app.js"></script>
+    <script src="/static/pages.js"></script>
+</body>
+</html>
