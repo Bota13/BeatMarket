@@ -1,4 +1,3 @@
-"""Корзина, оформление заказа, история покупок. Цены берутся только из БД."""
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -66,7 +65,6 @@ def add_to_cart(data: CartAdd, user=Depends(buyer_only)):
         problem = _problem(cur, user["id"], lic)
         if problem:
             raise HTTPException(409, problem)
-        # одна лицензия на бит в корзине: новая заменяет прежнюю
         cur.execute(
             "DELETE FROM cart_items WHERE user_id = %s AND license_id IN (SELECT id FROM licenses WHERE beat_id = %s)",
             (user["id"], lic["beat_id"]))
@@ -91,7 +89,6 @@ def checkout(user=Depends(buyer_only)):
         if not license_ids:
             raise HTTPException(400, "Корзина пуста")
 
-        # Блокируем строки битов (в стабильном порядке): два покупателя не купят один Exclusive одновременно
         cur.execute(
             "SELECT id FROM beats WHERE id IN (SELECT beat_id FROM licenses WHERE id = ANY(%s)) "
             "ORDER BY id FOR UPDATE", (license_ids,))
@@ -111,7 +108,7 @@ def checkout(user=Depends(buyer_only)):
             cur.execute("INSERT INTO order_items (order_id, license_id, price_at_purchase) VALUES (%s, %s, %s)",
                         (order_id, l["id"], l["price"]))
 
-        result = payment_provider.charge(order_id, total)       # демо-оплата (payments.py)
+        result = payment_provider.charge(order_id, total)
         status = "paid" if result.success else "canceled"
         cur.execute("UPDATE orders SET status = %s WHERE id = %s", (status, order_id))
         if not result.success:
@@ -140,7 +137,6 @@ def my_orders(user=Depends(current_user)):
 
 @router.get("/purchases")
 def my_purchases(user=Depends(current_user)):
-    """Оплаченные лицензии и форматы, доступные для скачивания."""
     rows = fetch_all(
         """SELECT b.id AS beat_id, b.title, u.username AS producer, b.mp3_path IS NOT NULL AS has_mp3,
                   b.wav_path IS NOT NULL AS has_wav, l.name AS license, l.includes_wav, l.is_exclusive,
