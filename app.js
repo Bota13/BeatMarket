@@ -1,4 +1,3 @@
-/* BeatMarket — ядро фронтенда: API, шапка, уведомления, аудиоплеер, общие компоненты. */
 const CURRENCY = "₸";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c]);
@@ -20,7 +19,7 @@ async function api(path, { method = "GET", body, form } = {}) {
     try { res = await fetch(path, opts); }
     catch { throw new ApiError("Нет связи с сервером", 0); }
     let data = null;
-    try { data = await res.json(); } catch { /* пустой ответ */ }
+    try { data = await res.json(); } catch {  }
     if (!res.ok) {
         let msg = data && data.detail;
         if (Array.isArray(msg)) msg = msg.map((m) => m.msg).join("; ");
@@ -51,8 +50,15 @@ function confirmDialog(text, okLabel = "Подтвердить") {
     });
 }
 
-/* ------------------------------------------------------------ состояние пользователя */
-const State = { user: null, cartCount: 0, unread: 0 };
+function avatarHTML(id, name, hasAvatar, size = 28, v = "") {
+    const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px`;
+    const inner = hasAvatar
+        ? `<img src="/api/users/${id}/avatar${v ? "?v=" + v : ""}" alt="" loading="lazy">`
+        : esc((name || "?")[0].toUpperCase());
+    return `<span class="avatar" style="${style}">${inner}</span>`;
+}
+
+const State = { user: null, cartCount: 0, unread: 0, avatarV: Date.now() };
 
 async function loadSession() {
     try {
@@ -75,7 +81,7 @@ function renderHeader() {
     let right;
     if (u) {
         right = `${u.role !== "admin" ? `<a class="icon-link" href="/cart">Корзина<span class="badge ${State.cartCount ? "" : "hidden"}" id="cart-badge">${State.cartCount}</span></a>` : ""}
-            <a class="user-chip" href="/profile"><span class="avatar">${esc(u.username[0].toUpperCase())}</span><span class="uname">${esc(u.username)}</span></a>
+            <a class="user-chip" href="/profile">${avatarHTML(u.id, u.username, u.has_avatar, 28, State.avatarV)}<span class="uname">${esc(u.username)}</span></a>
             <button class="header-button" id="logout-btn" style="background:none;color:inherit;cursor:pointer">Выйти</button>`;
     } else {
         right = `<a class="icon-link" href="/login">Войти</a><a class="header-button" href="/register">Регистрация</a>`;
@@ -105,7 +111,6 @@ function renderFooter() {
     f.innerHTML = `<a class="logo" href="/">BEAT<span>MARKET</span></a><p>© 2026 BeatMarket. Демо-маркетплейс битов. Оплата — имитация.</p>`;
 }
 
-/* ------------------------------------------------------------ аудиоплеер */
 const Player = (() => {
     const audio = new Audio();
     audio.preload = "metadata";
@@ -189,7 +194,6 @@ document.addEventListener("click", (e) => {
     if (beat) Player.play(beat);
 });
 
-/* ------------------------------------------------------------ карточка бита */
 function beatCard(b) {
     beatRegistry.set(b.id, b);
     return `<article class="beat-card fade-in">
@@ -200,13 +204,19 @@ function beatCard(b) {
             <span class="cover-label">${b.bpm ? b.bpm + " BPM" : "BEATMARKET"}</span>
         </div>
         <div class="beat-info">
-            <a href="/beats/${b.id}">
-                <h3>${esc(b.title)}</h3>
-                <p>${esc(b.producer)} · ${esc(b.genre || "Без жанра")}</p>
-            </a>
+            <div class="beat-main">
+                <a href="/beats/${b.id}"><h3>${esc(b.title)}</h3></a>
+                <p><a class="producer-link" href="/users/${b.producer_id}">${esc(b.producer)}</a> · ${esc(b.genre || "Без жанра")}</p>
+                ${tagsHTML(b.tags, 3)}
+            </div>
             <strong>${b.starting_price != null ? `<span class="from">от</span>${money(b.starting_price)}` : "—"}</strong>
         </div>
     </article>`;
+}
+
+function tagsHTML(tags, limit = 99) {
+    if (!tags || !tags.length) return "";
+    return `<div class="tags">${tags.slice(0, limit).map((t) => `<a class="tag" href="/catalog?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join("")}</div>`;
 }
 
 function skeletons(n = 8) { return Array.from({ length: n }, () => '<div class="skeleton"></div>').join(""); }
@@ -216,7 +226,6 @@ async function startConversation(userId) {
     location.href = `/messages?c=${d.id}`;
 }
 
-/* ------------------------------------------------------------ WebSocket (мессенджер) */
 const Live = { handlers: [], ws: null };
 function connectLive() {
     if (!State.user) return;
@@ -234,7 +243,6 @@ Live.handlers.push((d) => {
     }
 });
 
-/* ------------------------------------------------------------ старт */
 document.addEventListener("DOMContentLoaded", async () => {
     await loadSession();
     renderHeader();
