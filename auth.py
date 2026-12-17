@@ -1,4 +1,3 @@
-"""Регистрация, вход, выход, текущий пользователь."""
 import logging
 import re
 from typing import Literal
@@ -21,13 +20,13 @@ USERNAME_RE = re.compile(r"[\w.\-]{3,30}")
 
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=30)
-    email: str = Field(max_length=100)          # длина как в users.email
+    email: str = Field(max_length=100)
     password: str = Field(min_length=8, max_length=128)
     role: Literal["artist", "producer"]
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(max_length=100)          # email или username
+    email: str = Field(max_length=100)
     password: str = Field(max_length=128)
 
 
