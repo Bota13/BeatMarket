@@ -1,5 +1,7 @@
-"""Админ-панель. Каждый маршрут проверяет роль admin на сервере."""
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from database import db, fetch_all, fetch_one
 from routers.producer import remove_beat
@@ -62,3 +64,40 @@ def orders():
     for r in rows:
         r["total_amount"] = float(r["total_amount"])
     return rows
+
+
+class GenreIn(BaseModel):
+    name: str = Field(min_length=2, max_length=50)
+
+
+@router.get("/genres")
+def genres():
+    return fetch_all(
+        """SELECT g.id, g.name, (SELECT count(*) FROM beats b WHERE b.genre_id = g.id AND b.is_active) AS beats
+           FROM genres g ORDER BY g.name""")
+
+
+@router.post("/genres", status_code=201)
+def add_genre(data: GenreIn):
+    name = re.sub(r"\s+", " ", data.name).strip()
+    if len(name) < 2:
+        raise HTTPException(400, "Слишком короткое название жанра")
+    with db() as cur:
+        cur.execute("SELECT 1 FROM genres WHERE lower(name) = lower(%s)", (name,))
+        if cur.fetchone():
+            raise HTTPException(409, "Такой жанр уже есть")
+        cur.execute("INSERT INTO genres (name) VALUES (%s) RETURNING id, name", (name,))
+        return cur.fetchone()
+
+
+@router.delete("/genres/{genre_id}")
+def delete_genre(genre_id: int):
+    with db() as cur:
+        cur.execute("SELECT 1 FROM genres WHERE id = %s FOR UPDATE", (genre_id,))
+        if not cur.fetchone():
+            raise HTTPException(404, "Жанр не найден")
+        cur.execute("SELECT 1 FROM beats WHERE genre_id = %s LIMIT 1", (genre_id,))
+        if cur.fetchone():
+            raise HTTPException(409, "Жанр используется в битах — удалить нельзя")
+        cur.execute("DELETE FROM genres WHERE id = %s", (genre_id,))
+    return {"message": "Жанр удалён"}
