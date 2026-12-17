@@ -1,4 +1,4 @@
-"""Кабинет продюсера: загрузка, редактирование и удаление собственных битов."""
+import re
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -12,7 +12,9 @@ router = APIRouter(prefix="/api/producer", tags=["producer"])
 producer_only = require_roles("producer")
 
 MAX_PRICE = Decimal("10000000")
-TIERS = [  # (название, is_exclusive, includes_wav, описание)
+MAX_TAGS = 10
+TAG_RE = re.compile(r"[\w-]{2,30}")
+TIERS = [
     ("Basic", False, False, "MP3"),
     ("Premium", False, True, "MP3 + WAV"),
     ("Exclusive", True, True, "MP3 + WAV + эксклюзивные права"),
@@ -27,6 +29,30 @@ def parse_price(value, label: str) -> Decimal:
     if d <= 0 or d > MAX_PRICE:
         raise HTTPException(400, f"{label}: цена должна быть от 0.01 до {MAX_PRICE}")
     return d
+
+
+def parse_tags(raw: str | None) -> list[str]:
+    """'#trap, #Dark  type_beat' -> ['trap', 'dark', 'type_beat']. Не более 10, 2–30 символов, без повторов."""
+    tags: list[str] = []
+    for token in re.split(r"[\s,;]+", raw or ""):
+        token = token.lstrip("#").strip().lower()
+        if not token:
+            continue
+        if not TAG_RE.fullmatch(token):
+            raise HTTPException(400, f"Недопустимый хештег «{token[:30]}»: 2–30 символов, буквы, цифры, _ и -")
+        if token not in tags:
+            tags.append(token)
+    if len(tags) > MAX_TAGS:
+        raise HTTPException(400, f"Не более {MAX_TAGS} хештегов")
+    return tags
+
+
+def set_tags(cur, beat_id: int, tags: list[str]):
+    cur.execute("DELETE FROM beat_tags WHERE beat_id = %s", (beat_id,))
+    for t in tags:
+        cur.execute("INSERT INTO tags (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (t,))
+        cur.execute("INSERT INTO beat_tags (beat_id, tag_id) SELECT %s, id FROM tags WHERE name = %s", (beat_id, t))
+    cur.execute("DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM beat_tags WHERE tag_id = tags.id)")   # без «осиротевших»
 
 
 def check_prices(basic, premium, exclusive):
@@ -51,18 +77,18 @@ def own_beat(cur, beat_id: int, user: dict, lock=False):
 
 
 def remove_beat(cur, beat_id: int):
-    """Снимает бит с публикации. Если по нему не было заказов — удаляет полностью вместе с файлами."""
     cur.execute("SELECT preview_path, mp3_path, wav_path FROM beats WHERE id = %s", (beat_id,))
     files = cur.fetchone()
     cur.execute("DELETE FROM cart_items WHERE license_id IN (SELECT id FROM licenses WHERE beat_id = %s)", (beat_id,))
     cur.execute("SELECT 1 FROM order_items oi JOIN licenses l ON l.id = oi.license_id WHERE l.beat_id = %s LIMIT 1",
                 (beat_id,))
-    if cur.fetchone():       # есть история покупок — сохраняем данные и файлы покупателей
+    if cur.fetchone():
         cur.execute("UPDATE beats SET is_active = FALSE WHERE id = %s", (beat_id,))
         storage.remove(storage.PREVIEW_DIR, files["preview_path"])
         return "archived"
     cur.execute("DELETE FROM licenses WHERE beat_id = %s", (beat_id,))
     cur.execute("DELETE FROM beats WHERE id = %s", (beat_id,))
+    cur.execute("DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM beat_tags WHERE tag_id = tags.id)")
     storage.remove(storage.PREVIEW_DIR, files["preview_path"])
     storage.remove(storage.FULL_DIR, files["mp3_path"])
     storage.remove(storage.FULL_DIR, files["wav_path"])
@@ -75,6 +101,8 @@ def my_beats(user=Depends(producer_only)):
         """SELECT b.id, b.title, b.bpm, b.description, b.created_at, g.id AS genre_id, g.name AS genre,
                   (b.preview_path IS NOT NULL) AS has_preview, (b.mp3_path IS NOT NULL) AS has_mp3,
                   (b.wav_path IS NOT NULL) AS has_wav,
+                  COALESCE((SELECT array_agg(t.name ORDER BY t.name) FROM beat_tags bt JOIN tags t ON t.id = bt.tag_id
+                            WHERE bt.beat_id = b.id), '{}') AS tags,
                   (SELECT count(*) FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
                      JOIN licenses l ON l.id = oi.license_id WHERE l.beat_id = b.id) AS sales,
                   (SELECT COALESCE(sum(oi.price_at_purchase), 0) FROM order_items oi
@@ -108,9 +136,11 @@ async def upload_beat(
     price_basic: str = Form(...), price_premium: str = Form(...), price_exclusive: str = Form(...),
     bpm: int | None = Form(None, ge=30, le=400),
     description: str | None = Form(None, max_length=2000),
+    tags: str | None = Form(None, max_length=400),
     preview: UploadFile = File(...), mp3: UploadFile = File(...), wav: UploadFile = File(...),
     user=Depends(producer_only),
 ):
+    tag_list = parse_tags(tags)
     prices = [parse_price(price_basic, "Basic"), parse_price(price_premium, "Premium"),
               parse_price(price_exclusive, "Exclusive")]
     check_prices(*prices)
@@ -137,6 +167,7 @@ async def upload_beat(
             for (name, excl, wav_inc, desc), price in zip(TIERS, prices):
                 cur.execute("INSERT INTO licenses (beat_id, name, price, description, is_exclusive, includes_wav) "
                             "VALUES (%s,%s,%s,%s,%s,%s)", (beat_id, name, price, desc, excl, wav_inc))
+            set_tags(cur, beat_id, tag_list)
     except BaseException:
         for d, n in saved:
             storage.remove(d, n)
@@ -152,6 +183,7 @@ class BeatUpdate(BaseModel):
     price_basic: str | None = None
     price_premium: str | None = None
     price_exclusive: str | None = None
+    tags: str | None = Field(None, max_length=400)
 
 
 @router.patch("/beats/{beat_id}")
@@ -159,6 +191,8 @@ def update_beat(beat_id: int, data: BeatUpdate, user=Depends(producer_only)):
     with db() as cur:
         own_beat(cur, beat_id, user, lock=True)
         fields = data.model_dump(exclude_unset=True)
+        if "tags" in fields:
+            set_tags(cur, beat_id, parse_tags(fields["tags"]))
         if "title" in fields:
             fields["title"] = fields["title"].strip()
             if not fields["title"]:
