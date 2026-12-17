@@ -1,4 +1,3 @@
-"""Мессенджер: диалоги, сообщения, статус прочтения, WebSocket-уведомления."""
 import asyncio
 from collections import defaultdict
 
@@ -39,7 +38,6 @@ class NewMessage(BaseModel):
 def _conversation(cur, conv_id: int, user_id: int) -> dict:
     cur.execute("SELECT * FROM conversations WHERE id = %s", (conv_id,))
     conv = cur.fetchone()
-    # чужой и несуществующий диалог неразличимы — не раскрываем наличие
     if conv is None or user_id not in (conv["user1_id"], conv["user2_id"]):
         raise HTTPException(404, "Диалог не найден")
     return conv
@@ -48,7 +46,7 @@ def _conversation(cur, conv_id: int, user_id: int) -> dict:
 @router.get("/conversations")
 def list_conversations(user=Depends(current_user)):
     return fetch_all(
-        """SELECT c.id, c.created_at, u.id AS user_id, u.username, u.role,
+        """SELECT c.id, c.created_at, u.id AS user_id, u.username, u.role, (u.avatar_path IS NOT NULL) AS has_avatar,
                   lm.content AS last_message, lm.created_at AS last_at, lm.sender_id AS last_sender_id,
                   (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id
                      AND NOT m.is_read AND m.sender_id <> %(me)s) AS unread
@@ -138,7 +136,7 @@ async def websocket_endpoint(ws: WebSocket):
     connections.sockets[user["id"]].add(ws)
     try:
         while True:
-            await ws.receive_text()      # клиент шлёт ping, содержимое игнорируем
+            await ws.receive_text()
     except WebSocketDisconnect:
         pass
     finally:
